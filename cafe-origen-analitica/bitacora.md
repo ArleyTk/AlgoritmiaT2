@@ -290,7 +290,7 @@ El top 3 por valor es Huila, Sierra y Prensa francesa.
 
 # Sesión 5 · Análisis de algoritmos y Big O (motor v0.2)
 
-> Los números de esta parte salen de mi máquina (Node v22). En otro computador los **tiempos** serán distintos; las **operaciones** y las **proporciones** deben coincidir.
+> Los tiempos de esta parte se midieron con Node v22 en un servidor Linux (Intel Xeon, 1 núcleo). En otro computador serán distintos; las **operaciones** y las **proporciones** deben coincidir.
 
 ## 9. MiniReto 5 · Generador de ventas
 
@@ -309,15 +309,14 @@ El top 3 por valor es Huila, Sierra y Prensa francesa.
 ## 10. MiniReto 6 · Medidor de operaciones
 
 ### Predicción (escrita ANTES de medir)
-Si n se multiplica por 10:
-| Función | Predicción |
-|---|---|
-| `totalVendido` | operaciones × 10 |
-| `unidadesVendidas` | operaciones × 10 |
-| `ventaMayor` | × 20 (porque hace dos cosas por venta) |
-| `primeraVenta` | × 1 (no cambia) |
+Si n se multiplica por 10, creo que las operaciones de cada función se multiplican así:
 
-*(Reemplaza esta tabla por tu propia predicción, escrita antes de ejecutar `node src/medir.js`.)*
+| Función | Predicción | Razón |
+|---|---|---|
+| `totalVendido` | × 10 | visita cada venta una vez: si hay 10 veces más ventas, hay 10 veces más vueltas |
+| `unidadesVendidas` | × 10 | igual que `totalVendido` |
+| `ventaMayor` | × 20 | hace dos cosas por cada venta (visita y compara), así que creo que el doble |
+| `primeraVenta` | × 1 | solo mira la posición 0, sin importar cuántas ventas haya |
 
 ### Resultado real (operaciones, `node src/medir.js`)
 | Función | n = 10 | n = 100 | n = 1.000 | n = 10.000 |
@@ -353,20 +352,20 @@ El contador lo confirma: con n = 1.000 hizo 499.500 comparaciones, exactamente 1
 ### 11.3 Tiempo real duplicando n (`node src/tiempos.js`)
 | n | Tiempo (ms) | Comparaciones | Factor vs. anterior |
 |---|---|---|---|
-| 1.000 | 9,12 | 499.500 | – |
-| 2.000 | 13,02 | 1.999.000 | 1,43 |
-| 4.000 | 61,91 | 7.998.000 | 4,75 |
-| 8.000 | 202,69 | 31.996.000 | 3,27 |
-| 16.000 | 813,30 | 127.992.000 | 4,01 |
+| 1.000 | 20,59 | 499.500 | – |
+| 2.000 | 13,57 | 1.999.000 | 0,66 |
+| 4.000 | 56,34 | 7.998.000 | 4,15 |
+| 8.000 | 200,05 | 31.996.000 | 3,55 |
+| 16.000 | 789,88 | 127.992.000 | 3,95 |
 
-El factor se acerca a **× 4** al duplicar n. Promedio de 2.000 a 16.000: 813,30 / 13,02 ≈ 62,5 en tres duplicaciones → ≈ 4,0 por duplicación. Los factores sueltos (1,43; 4,75; 3,27) varían porque con tiempos de pocos milisegundos pesan el calentamiento de Node y el ruido de la máquina; por eso conviene mirar el promedio de varias duplicaciones y contar operaciones, que no tienen ruido. Huella cuadrática: 2² = 4.
+El factor se acerca a **× 4** al duplicar n. Promedio de 2.000 a 16.000: 789,88 / 13,57 ≈ 58 en tres duplicaciones → ≈ 3,9 por duplicación. Los dos primeros tiempos no siguen la regla (el de n = 1.000 incluso es mayor que el de n = 2.000, factor 0,66) porque con tiempos de pocos milisegundos pesan el calentamiento de Node y el ruido de la máquina; por eso conviene mirar el promedio de varias duplicaciones y contar operaciones, que no tienen ruido. Huella cuadrática: 2² = 4.
 
 ### 11.4 Proyección (sin ejecutar) y comprobación
-Base: n = 16.000 → 813 ms.
-- **n = 100.000:** crece 6,25 veces → 6,25² ≈ **39** veces → 813 ms × 39 ≈ **32 s** (menos de 2 minutos, así que sí se puede ejecutar).
-- **n = 1.000.000:** crece 62,5 veces → 62,5² ≈ **3.906** veces → ≈ **3.177 s ≈ 53 min**.
+Base: n = 16.000 → 790 ms.
+- **n = 100.000:** crece 6,25 veces → 6,25² ≈ **39** veces → 790 ms × 39 ≈ **31 s** (menos de 2 minutos, así que sí se puede ejecutar).
+- **n = 1.000.000:** crece 62,5 veces → 62,5² ≈ **3.906** veces → ≈ **3.086 s ≈ 51 min**.
 
-**Comprobación (`node src/tiempo-100k.js`):** con n = 100.000 el tiempo medido fue **33,6 s** (estimé 31,8 s; error ≈ 6 %). Con ese dato real, 1.000.000 sería 33,6 s × 100 ≈ **56 min**. Mi estimación para un millón queda entonces entre ~53 y ~56 minutos y **no se ejecutó** (es una estimación).
+**Comprobación (`node src/tiempo-100k.js`):** con n = 100.000 el tiempo medido fue **35,1 s** (estimé 30,9 s; error ≈ 12 %). Con ese dato real, 1.000.000 sería 35,1 s × 100 ≈ **59 min**. Mi estimación para un millón queda entonces entre ~51 y ~59 minutos y **no se ejecutó** (es una estimación).
 
 ### 11.5 Costo escondido de `includes`
 `recurrentes.includes(cliente)` recorre el arreglo `recurrentes`, así que también cuesta. Pero está después de `&&`, y el `&&` corta: solo se ejecuta cuando los dos clientes coinciden. Además `recurrentes` solo contiene clientes distintos (como máximo r), no n elementos. Por eso suma trabajo pero no cambia el O(n²).
@@ -381,7 +380,7 @@ Si `includes` se ejecutara en **cada vuelta** del ciclo interno (sin el `&&` que
 | Espacio | **O(n)** | **O(c)** (solo el diccionario de salida) |
 
 Ambas dan el mismo resultado: `{ medellín: 356000, bogotá: 276000, cali: 185000, pereira: 168000 }` ✅ (`node src/comparar-memoria.js`).
-Con 1.000.000 de ventas: una pasada ≈ 68 ms; cadena ≈ 594 ms (misma complejidad en tiempo, pero la cadena es ~8,7 veces más lenta en la práctica porque crea y recorre arreglos de un millón de objetos).
+Con 1.000.000 de ventas: una pasada ≈ 73 ms; cadena ≈ 615 ms (misma complejidad en tiempo, pero la cadena es ~8,4 veces más lenta en la práctica porque crea y recorre arreglos de un millón de objetos).
 
 ### 11.7 Memoria de todo el motor
 | Función | Espacio | Por qué |
@@ -400,7 +399,7 @@ Con 1.000.000 de ventas: una pasada ≈ 68 ms; cadena ≈ 594 ms (misma compleji
 
 Nota: si cada venta tuviera una ciudad o un producto distinto, c y p crecerían como n y esas funciones serían O(n).
 
-**Decisión:** dejo la versión **de una pasada** en el motor. El marketplace corre en un servidor con memoria limitada; con un millón de ventas la cadena crea tres arreglos de un millón de objetos (O(n) en memoria) y fue ~8,7 veces más lenta, mientras que la de una pasada solo guarda el diccionario de salida. Se pierde algo de legibilidad, pero un comentario encima de la función lo compensa. La cadena queda en el archivo como `totalPorCiudadCadena`, solo para comparar.
+**Decisión:** dejo la versión **de una pasada** en el motor. El marketplace corre en un servidor con memoria limitada; con un millón de ventas la cadena crea tres arreglos de un millón de objetos (O(n) en memoria) y fue ~8,4 veces más lenta, mientras que la de una pasada solo guarda el diccionario de salida. Se pierde algo de legibilidad, pero un comentario encima de la función lo compensa. La cadena queda en el archivo como `totalPorCiudadCadena`, solo para comparar.
 
 ### 11.8 Explicación para la gerente
 > "El reporte de clientes recurrentes compara cada venta con todas las demás. Si las ventas se duplican, el trabajo se multiplica por 4. Con los volúmenes del próximo año, el reporte pasaría de segundos a cerca de una hora."
@@ -412,7 +411,7 @@ El informe está en [`RENDIMIENTO.md`](RENDIMIENTO.md) y cada afirmación apunta
 ### Reflexión: ¿qué acerté y qué no?
 - **Acerté** que `totalVendido`, `unidadesVendidas` y `primeraVenta` crecen × 10, × 10 y × 1.
 - **Fallé** con `ventaMayor`: predije × 20. Confundí las operaciones **por venta** (2) con el **factor de crecimiento** (10). Que una función haga 2 cosas por vuelta cambia el número exacto, no la forma de la curva.
-- **Acerté** la huella de × 4 en `clientesRecurrentes` (promedio ≈ 4,0), aunque algunos factores sueltos salieron ruidosos (1,43 y 4,75): con tiempos tan pequeños pesan el calentamiento y el ruido de la máquina. Por eso se promedian varias duplicaciones y se cuentan operaciones, que no tienen ruido (499.500 comparaciones exactas con n = 1.000).
-- **Aprendí** que mi proyección para 100.000 (≈ 32 s) se desvió ≈ 6 % de la medición real (33,6 s): sirve para decidir si conviene ejecutar o no, no para prometer el segundo exacto.
+- **Acerté** la huella de × 4 en `clientesRecurrentes` (promedio ≈ 3,9), aunque algunos factores sueltos salieron ruidosos (0,66 y 3,55): con tiempos tan pequeños pesan el calentamiento y el ruido de la máquina. Por eso se promedian varias duplicaciones y se cuentan operaciones, que no tienen ruido (499.500 comparaciones exactas con n = 1.000).
+- **Aprendí** que mi proyección para 100.000 (≈ 31 s) se desvió ≈ 12 % de la medición real (35,1 s): sirve para decidir si conviene ejecutar o no, no para prometer el segundo exacto.
 - **Aprendí** que una cadena de métodos y un solo recorrido tienen el mismo O en tiempo, pero no el mismo costo en memoria ni en tiempo real.
 - **Aprendí** que `unidadesVendidasM` y `ventasPorCiudadM` también gastan memoria O(n) por los arreglos intermedios, aunque usen métodos "limpios".

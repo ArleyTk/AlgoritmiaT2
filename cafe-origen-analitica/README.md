@@ -80,6 +80,6 @@ bitacora.md                diccionario de datos, casos borde, pseudocódigo, tra
 
 ## Advertencia de rendimiento
 
-`clientesRecurrentes` es correcta pero O(n²): con 100.000 ventas tardó ≈ 34 s y con un millón tardaría cerca de una hora. Está documentado en [`RENDIMIENTO.md`](RENDIMIENTO.md) y se optimiza en la siguiente sesión.
+`clientesRecurrentes` es correcta pero O(n²): con 100.000 ventas tardó ≈ 35 s y con un millón tardaría cerca de una hora. Está documentado en [`RENDIMIENTO.md`](RENDIMIENTO.md) y se optimiza en la siguiente sesión.
 
 El detalle completo está en [`bitacora.md`](bitacora.md).
