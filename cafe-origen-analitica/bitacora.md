@@ -1,4 +1,4 @@
-# Bitácora · Café Origen analítica v0.1
+# Bitácora · Café Origen analítica v0.2
 
 ## 1. Archivos del proyecto
 
@@ -6,10 +6,18 @@
 |---|---|
 | `../ReporteCafeOrigen.psc` | Reporte en PSeInt: indicadores, totales por ciudad, ranking de productos y casos borde |
 | `src/datos.js` | Muestra de 12 ventas (incluye datos sucios a propósito) |
-| `src/analitica.js` | Funciones puras: indicadores con ciclos, versiones con métodos, agrupaciones, ranking y ventasDelDia |
+| `src/analitica.js` | Funciones puras: indicadores con ciclos (instrumentados con contador), versiones con métodos, agrupaciones, ranking, ventasDelDia y clientesRecurrentes |
 | `src/explorar.js` | Exploración inicial de los datos |
 | `src/verificar.js` | Compara ciclo vs. métodos y reproduce los errores reportados |
 | `src/reporte.js` | Reporte por consola para la gerente |
+| `src/generador.js` | **(v0.2)** Genera n ventas aleatorias con la misma forma que las reales |
+| `src/verificar-generador.js` | **(v0.2)** Comprueba el generador con n = 0, 12 y 1.000 |
+| `src/medir.js` | **(v0.2)** Cuenta las operaciones de cada función con n = 10 a 10.000 |
+| `src/tiempos.js` | **(v0.2)** Mide el tiempo de `clientesRecurrentes` duplicando n y proyecta |
+| `src/tiempo-100k.js` | **(v0.2)** Ejecuta `clientesRecurrentes` con 100.000 ventas |
+| `src/tiempo-1m.js` | **(v0.2)** Mide todas las funciones lineales con 1.000.000 de ventas |
+| `src/comparar-memoria.js` | **(v0.2)** Cadena vs. una pasada: mismo resultado, distinta memoria |
+| `RENDIMIENTO.md` | **(v0.2)** Informe técnico de rendimiento |
 | `README.md` | Qué es, cómo ejecutarlo y qué preguntas responde |
 | `bitacora.md` | Este documento |
 
@@ -36,9 +44,9 @@ Valor de una venta = cantidad × precio.
 
 ## 3. Decisiones sobre los datos de prueba
 
-En `datos.js` la venta 5 tiene "medellín " y la venta 6 tiene "Bogotá " (con espacio al final). Así el `trim()` se ejercita con datos sucios y el Error 1 se puede reproducir con la versión ingenua.
+En `datos.js` la venta 5 tiene "medellín " y la venta 12 tiene "Bogotá " (con espacio al final). Así el `trim()` se ejercita con datos sucios y el Error 1 se puede reproducir con la versión ingenua.
 
-El reporte en PSeInt usa los mismos 12 registros, con los mismos datos sucios en las ventas 5 y 6.
+El reporte en PSeInt usa los mismos 12 registros, con los mismos datos sucios.
 
 ## 4. Casos borde
 
@@ -47,12 +55,15 @@ El reporte en PSeInt usa los mismos 12 registros, con los mismos datos sucios en
 | totalVendido / totalVendidoM | 0 | Valor inicial del acumulador |
 | unidadesVendidas / unidadesVendidasM | 0 | Valor inicial del acumulador |
 | ventaMayor | null | No existe un registro que devolver |
+| primeraVenta | null | No existe una primera venta (igual que `ventaMayor`) |
 | ticketPromedio | 0 | Evita 0/0 = NaN |
 | ventasPorCiudad / ventasPorCiudadM | 0 | No hubo ventas en esa ciudad |
 | totalPorCiudad | {} | Sin ventas no hay grupos |
 | unidadesPorProducto | {} | Sin ventas no hay grupos |
 | topProductosPorValor | [] | Sin productos no hay ranking; con k = 0 también []; si k excede los productos, devuelve todos |
 | ventasDelDia | todo en 0 | Un día sin ventas muestra ceros, no error |
+| clientesRecurrentes | [] | Sin ventas no hay clientes que se repitan; con una sola venta tampoco |
+| generarVentas(0) | [] | Cero ventas es un resultado válido; los ciclos no dan ninguna vuelta |
 
 - Con un solo elemento, `ventaMayor` devuelve ese mismo registro.
 - Una venta con `cantidad = 0` no cuenta como válida para `ticketPromedio`.
@@ -163,6 +174,25 @@ devolver { fecha, ventasValidas, total, unidades, ticketPromedio }
 // sin ventas: todo en 0
 ```
 
+**primeraVenta** (acceso directo, v0.2)
+
+```
+si ventas está vacío: devolver null
+devolver ventas[0]
+```
+
+**clientesRecurrentes** (ciclos anidados, v0.2)
+
+```
+recurrentes ← []
+para i desde 0 hasta n-1:
+    para j desde i+1 hasta n-1:
+        si ventas[i].cliente = ventas[j].cliente
+           y el cliente aún no está en recurrentes:
+            agregarlo a recurrentes
+devolver recurrentes
+```
+
 ## 6. Trazas manuales
 
 ### Traza A: `ventasPorCiudad(ventas, "Medellín")`, buscada = "medellín"
@@ -255,3 +285,134 @@ El top 3 por valor es Huila, Sierra y Prensa francesa.
 - **Causa:** división entre cero cuando no hay ventas.
 - **Corrección:** `ticketPromedio` cuenta solo las ventas válidas (`cantidad > 0`) y devuelve `0` si `validas === 0`. `ventasDelDia` usa esa función, así que un día sin ventas devuelve todo en 0.
 - **Verificación:** `ventasDelDia(ventas, "2026-09-10")` devuelve `ventasValidas: 0`, `total: 0`, `unidades: 0` y `ticketPromedio: 0`, sin `NaN` ni error. Se puede reproducir con `node src/verificar.js`.
+
+---
+
+# Sesión 5 · Análisis de algoritmos y Big O (motor v0.2)
+
+> Los números de esta parte salen de mi máquina (Node v22). En otro computador los **tiempos** serán distintos; las **operaciones** y las **proporciones** deben coincidir.
+
+## 9. MiniReto 5 · Generador de ventas
+
+### Decisiones
+- **`generarVentas(0)` devuelve `[]`.** Un arreglo vacío es un resultado válido ("cero ventas") y no rompe a quien lo recibe: los ciclos simplemente no dan ninguna vuelta. Lanzar un error o devolver `null` obligaría a cada función a tratar el caso aparte.
+- **Los datos generados no traen los errores de la muestra** (ciudad en minúscula, espacios sobrantes, cantidad 0). El generador sirve para medir *cuánto trabajo hace cada función cuando n crece*; si cada ejecución trajera errores aleatorios, ensuciaría la medición. Los casos borde ya se prueban con la muestra real de 12 ventas.
+- Listas fijas: 50 clientes (C01 a C50), 5 productos con su precio, 4 ciudades. Cantidad = `Math.floor(Math.random() * 5) + 1` (1 a 5). Fechas entre el 1 y el 30 de septiembre de 2026.
+
+### Pruebas (`node src/verificar-generador.js`)
+| Entrada | Registros | Cantidad 1 a 5 | 7 propiedades |
+|---|---|---|---|
+| `generarVentas(0)` | 0 | OK | OK |
+| `generarVentas(12)` | 12 | OK | OK |
+| `generarVentas(1000)` | 1000 | OK | OK |
+
+## 10. MiniReto 6 · Medidor de operaciones
+
+### Predicción (escrita ANTES de medir)
+Si n se multiplica por 10:
+| Función | Predicción |
+|---|---|
+| `totalVendido` | operaciones × 10 |
+| `unidadesVendidas` | operaciones × 10 |
+| `ventaMayor` | × 20 (porque hace dos cosas por venta) |
+| `primeraVenta` | × 1 (no cambia) |
+
+*(Reemplaza esta tabla por tu propia predicción, escrita antes de ejecutar `node src/medir.js`.)*
+
+### Resultado real (operaciones, `node src/medir.js`)
+| Función | n = 10 | n = 100 | n = 1.000 | n = 10.000 |
+|---|---|---|---|---|
+| `totalVendido` | 10 | 100 | 1.000 | 10.000 |
+| `unidadesVendidas` | 10 | 100 | 1.000 | 10.000 |
+| `ventaMayor` | 20 | 200 | 2.000 | 20.000 |
+| `primeraVenta` | 1 | 1 | 1 | 1 |
+
+### Predicción vs. realidad
+- ✅ `totalVendido`, `unidadesVendidas`: × 10 exacto.
+- ✅ `primeraVenta`: siempre 1.
+- ❌ `ventaMayor`: predije × 20 y fue × 10. Confundí **cuántas operaciones hace por venta** (2) con **por cuánto se multiplica** el trabajo cuando n × 10. Hace 2n operaciones: con n = 10 son 20 y con n = 100 son 200; de 20 a 200 el factor es 10.
+
+### Clasificación
+| Función | Complejidad | Justificación |
+|---|---|---|
+| `totalVendido` | O(n) | n operaciones; × 10 al multiplicar n × 10 |
+| `unidadesVendidas` | O(n) | igual |
+| `ventaMayor` | O(n) | 2n operaciones (visita + comparación). Big O mide **cómo crece**, no el valor exacto: se quita la constante (O(2n) → O(n)) porque al multiplicar n × 10 sus operaciones también se multiplican × 10: sigue siendo una recta |
+| `primeraVenta` | O(1) | un solo acceso por índice, pase lo que pase |
+
+## 11. MiniReto 7 · El reporte lento
+
+### 11.1 Correctitud
+`clientesRecurrentes(ventas)` con la muestra del día 1 (las 12 ventas) devuelve `[ 'C01', 'C02', 'C03' ]` ✅. C01 compra 3 veces, C02 y C03 dos veces cada uno y los demás una. Con `[]` y con un solo elemento devuelve `[]`.
+
+### 11.2 Análisis a mano
+Con 5 ventas: la 1.ª se compara con 4, la 2.ª con 3, la 3.ª con 2 y la 4.ª con 1 → 4 + 3 + 2 + 1 = **10** comparaciones.
+Con n ventas: (n − 1) + (n − 2) + … + 1 = **n(n − 1) / 2** = (n² − n) / 2. Al quitar la constante ½ y el término pequeño −n queda **O(n²)**: dos ciclos anidados sobre los mismos datos.
+El contador lo confirma: con n = 1.000 hizo 499.500 comparaciones, exactamente 1.000 × 999 / 2.
+
+### 11.3 Tiempo real duplicando n (`node src/tiempos.js`)
+| n | Tiempo (ms) | Comparaciones | Factor vs. anterior |
+|---|---|---|---|
+| 1.000 | 9,12 | 499.500 | – |
+| 2.000 | 13,02 | 1.999.000 | 1,43 |
+| 4.000 | 61,91 | 7.998.000 | 4,75 |
+| 8.000 | 202,69 | 31.996.000 | 3,27 |
+| 16.000 | 813,30 | 127.992.000 | 4,01 |
+
+El factor se acerca a **× 4** al duplicar n. Promedio de 2.000 a 16.000: 813,30 / 13,02 ≈ 62,5 en tres duplicaciones → ≈ 4,0 por duplicación. Los factores sueltos (1,43; 4,75; 3,27) varían porque con tiempos de pocos milisegundos pesan el calentamiento de Node y el ruido de la máquina; por eso conviene mirar el promedio de varias duplicaciones y contar operaciones, que no tienen ruido. Huella cuadrática: 2² = 4.
+
+### 11.4 Proyección (sin ejecutar) y comprobación
+Base: n = 16.000 → 813 ms.
+- **n = 100.000:** crece 6,25 veces → 6,25² ≈ **39** veces → 813 ms × 39 ≈ **32 s** (menos de 2 minutos, así que sí se puede ejecutar).
+- **n = 1.000.000:** crece 62,5 veces → 62,5² ≈ **3.906** veces → ≈ **3.177 s ≈ 53 min**.
+
+**Comprobación (`node src/tiempo-100k.js`):** con n = 100.000 el tiempo medido fue **33,6 s** (estimé 31,8 s; error ≈ 6 %). Con ese dato real, 1.000.000 sería 33,6 s × 100 ≈ **56 min**. Mi estimación para un millón queda entonces entre ~53 y ~56 minutos y **no se ejecutó** (es una estimación).
+
+### 11.5 Costo escondido de `includes`
+`recurrentes.includes(cliente)` recorre el arreglo `recurrentes`, así que también cuesta. Pero está después de `&&`, y el `&&` corta: solo se ejecuta cuando los dos clientes coinciden. Además `recurrentes` solo contiene clientes distintos (como máximo r), no n elementos. Por eso suma trabajo pero no cambia el O(n²).
+Si `includes` se ejecutara en **cada vuelta** del ciclo interno (sin el `&&` que lo protege) y el arreglo creciera con n, cada vuelta costaría hasta O(n) → n² × n = **O(n³)**.
+
+### 11.6 Cadena vs. una pasada (`totalPorCiudad`)
+| | Cadena (`map → filter → map → reduce`) | Una pasada (un solo `reduce`, la que usa el motor) |
+|---|---|---|
+| Recorridos del arreglo | 4 | 1 |
+| Arreglos nuevos | 3 | 0 |
+| Tiempo | O(4n) → **O(n)** | O(n) |
+| Espacio | **O(n)** | **O(c)** (solo el diccionario de salida) |
+
+Ambas dan el mismo resultado: `{ medellín: 356000, bogotá: 276000, cali: 185000, pereira: 168000 }` ✅ (`node src/comparar-memoria.js`).
+Con 1.000.000 de ventas: una pasada ≈ 68 ms; cadena ≈ 594 ms (misma complejidad en tiempo, pero la cadena es ~8,7 veces más lenta en la práctica porque crea y recorre arreglos de un millón de objetos).
+
+### 11.7 Memoria de todo el motor
+| Función | Espacio | Por qué |
+|---|---|---|
+| `valorVenta` | O(1) | opera sobre un registro |
+| `totalVendido`, `unidadesVendidas`, `ventaMayor`, `ticketPromedio`, `ventasPorCiudad` | O(1) | solo variables sueltas |
+| `primeraVenta` | O(1) | un acceso |
+| `totalVendidoM` | O(1) | un `reduce`, sin arreglos nuevos |
+| `unidadesVendidasM` | O(n) | el `map` crea un arreglo de n cantidades |
+| `ventasPorCiudadM` | O(n) | `filter` y `map` crean arreglos (hasta n en el peor caso) |
+| `totalPorCiudad` | O(c) | un valor por ciudad distinta (4 ciudades: casi constante) |
+| `unidadesPorProducto`, `topProductosPorValor` | O(p) | un valor por producto (+ `Object.entries`); crecen con las categorías, no con las ventas |
+| `totalPorCiudadCadena` | O(n) | 3 arreglos del tamaño de las ventas |
+| `ventasDelDia` | O(d) | `filter` crea arreglos con las ventas del día |
+| `clientesRecurrentes` | O(r) | solo guarda los clientes recurrentes |
+
+Nota: si cada venta tuviera una ciudad o un producto distinto, c y p crecerían como n y esas funciones serían O(n).
+
+**Decisión:** dejo la versión **de una pasada** en el motor. El marketplace corre en un servidor con memoria limitada; con un millón de ventas la cadena crea tres arreglos de un millón de objetos (O(n) en memoria) y fue ~8,7 veces más lenta, mientras que la de una pasada solo guarda el diccionario de salida. Se pierde algo de legibilidad, pero un comentario encima de la función lo compensa. La cadena queda en el archivo como `totalPorCiudadCadena`, solo para comparar.
+
+### 11.8 Explicación para la gerente
+> "El reporte de clientes recurrentes compara cada venta con todas las demás. Si las ventas se duplican, el trabajo se multiplica por 4. Con los volúmenes del próximo año, el reporte pasaría de segundos a cerca de una hora."
+
+## 12. MiniReto 8 · Cierre y reflexión
+
+El informe está en [`RENDIMIENTO.md`](RENDIMIENTO.md) y cada afirmación apunta a una sección de esta bitácora.
+
+### Reflexión: ¿qué acerté y qué no?
+- **Acerté** que `totalVendido`, `unidadesVendidas` y `primeraVenta` crecen × 10, × 10 y × 1.
+- **Fallé** con `ventaMayor`: predije × 20. Confundí las operaciones **por venta** (2) con el **factor de crecimiento** (10). Que una función haga 2 cosas por vuelta cambia el número exacto, no la forma de la curva.
+- **Acerté** la huella de × 4 en `clientesRecurrentes` (promedio ≈ 4,0), aunque algunos factores sueltos salieron ruidosos (1,43 y 4,75): con tiempos tan pequeños pesan el calentamiento y el ruido de la máquina. Por eso se promedian varias duplicaciones y se cuentan operaciones, que no tienen ruido (499.500 comparaciones exactas con n = 1.000).
+- **Aprendí** que mi proyección para 100.000 (≈ 32 s) se desvió ≈ 6 % de la medición real (33,6 s): sirve para decidir si conviene ejecutar o no, no para prometer el segundo exacto.
+- **Aprendí** que una cadena de métodos y un solo recorrido tienen el mismo O en tiempo, pero no el mismo costo en memoria ni en tiempo real.
+- **Aprendí** que `unidadesVendidasM` y `ventasPorCiudadM` también gastan memoria O(n) por los arreglos intermedios, aunque usen métodos "limpios".
