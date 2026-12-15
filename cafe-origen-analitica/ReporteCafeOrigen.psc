@@ -46,7 +46,7 @@ SubProceso unidades <- unidadesVendidas(cantidad, n)
     FinMientras
 FinSubProceso
 
-// Máximo. Devuelve la POSICIÓN de la venta mayor. n = 0 -> 0 (no existe)
+// MÃ¡ximo. Devuelve la POSICIÃ“N de la venta mayor. n = 0 -> 0 (no existe)
 SubProceso mayor <- indiceVentaMayor(cantidad, precio, n)
     Definir mayor, i Como Entero;
     Si n = 0 Entonces
@@ -63,7 +63,7 @@ SubProceso mayor <- indiceVentaMayor(cantidad, precio, n)
     FinSi
 FinSubProceso
 
-// Acumulador + contador (solo cantidad > 0). Sin ventas válidas -> 0
+// Acumulador + contador (solo cantidad > 0). Sin ventas vÃ¡lidas -> 0
 SubProceso tk <- ticketPromedio(cantidad, precio, n)
     Definir tk, total, validas Como Real;
     Definir i Como Entero;
@@ -94,19 +94,19 @@ Algoritmo ReporteCafeOrigen
     Dimension nomCiudad[12], totCiudad[12];
     Dimension nomProd[12], valProd[12];
 	
-    // Datos (ventas 5 y 6 con espacio al final, a propósito)
-    idv[1] <- 1;   producto[1] <- "Origen Huila 500 g";   ciudad[1] <- "Medellín";   cantidad[1] <- 2;  precio[1] <- 42000;
-    idv[2] <- 2;   producto[2] <- "Origen Nariño 250 g";  ciudad[2] <- "Bogotá";     cantidad[2] <- 1;  precio[2] <- 26000;
+    // Datos (ventas 5 y 6 con espacio al final, a propÃ³sito)
+    idv[1] <- 1;   producto[1] <- "Origen Huila 500 g";   ciudad[1] <- "MedellÃ­n";   cantidad[1] <- 2;  precio[1] <- 42000;
+    idv[2] <- 2;   producto[2] <- "Origen NariÃ±o 250 g";  ciudad[2] <- "BogotÃ¡";     cantidad[2] <- 1;  precio[2] <- 26000;
     idv[3] <- 3;   producto[3] <- "Prensa francesa";      ciudad[3] <- "Cali";       cantidad[3] <- 1;  precio[3] <- 95000;
-    idv[4] <- 4;   producto[4] <- "Origen Huila 500 g";   ciudad[4] <- "Medellín";   cantidad[4] <- 1;  precio[4] <- 42000;
-    idv[5] <- 5;   producto[5] <- "Origen Sierra 500 g";  ciudad[5] <- "medellín ";  cantidad[5] <- 3;  precio[5] <- 45000;
-    idv[6] <- 6;   producto[6] <- "Origen Nariño 250 g";  ciudad[6] <- "Bogotá ";    cantidad[6] <- 2;  precio[6] <- 26000;
-    idv[7] <- 7;   producto[7] <- "Molino manual";        ciudad[7] <- "Bogotá";     cantidad[7] <- 1;  precio[7] <- 120000;
+    idv[4] <- 4;   producto[4] <- "Origen Huila 500 g";   ciudad[4] <- "MedellÃ­n";   cantidad[4] <- 1;  precio[4] <- 42000;
+    idv[5] <- 5;   producto[5] <- "Origen Sierra 500 g";  ciudad[5] <- "medellÃ­n ";  cantidad[5] <- 3;  precio[5] <- 45000;
+    idv[6] <- 6;   producto[6] <- "Origen NariÃ±o 250 g";  ciudad[6] <- "BogotÃ¡ ";    cantidad[6] <- 2;  precio[6] <- 26000;
+    idv[7] <- 7;   producto[7] <- "Molino manual";        ciudad[7] <- "BogotÃ¡";     cantidad[7] <- 1;  precio[7] <- 120000;
     idv[8] <- 8;   producto[8] <- "Origen Huila 500 g";   ciudad[8] <- "Cali";       cantidad[8] <- 0;  precio[8] <- 42000;
     idv[9] <- 9;   producto[9] <- "Origen Sierra 500 g";  ciudad[9] <- "Cali";       cantidad[9] <- 2;  precio[9] <- 45000;
     idv[10] <- 10; producto[10] <- "Origen Huila 500 g";  ciudad[10] <- "Pereira";   cantidad[10] <- 4; precio[10] <- 42000;
-    idv[11] <- 11; producto[11] <- "Prensa francesa";     ciudad[11] <- "Medellín";  cantidad[11] <- 1; precio[11] <- 95000;
-    idv[12] <- 12; producto[12] <- "Origen Nariño 250 g"; ciudad[12] <- "Bogotá";    cantidad[12] <- 3; precio[12] <- 26000;
+    idv[11] <- 11; producto[11] <- "Prensa francesa";     ciudad[11] <- "MedellÃ­n";  cantidad[11] <- 1; precio[11] <- 95000;
+    idv[12] <- 12; producto[12] <- "Origen NariÃ±o 250 g"; ciudad[12] <- "BogotÃ¡";    cantidad[12] <- 3; precio[12] <- 26000;
 	
     Escribir "CAFE ORIGEN - REPORTE v0.1 (PSeInt)";
 	
