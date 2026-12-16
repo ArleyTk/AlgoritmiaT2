@@ -1,10 +1,10 @@
-# Bitácora · Café Origen analítica v0.2
+# Bitácora · Café Origen analítica v1.0
 
 ## 1. Archivos del proyecto
 
 | Archivo | Función |
 |---|---|
-| `../ReporteCafeOrigen.psc` | Reporte en PSeInt: indicadores, totales por ciudad, ranking de productos y casos borde |
+| `ReporteCafeOrigen.psc` | Reporte en PSeInt: indicadores, totales por ciudad, ranking de productos y casos borde |
 | `src/datos.js` | Muestra de 12 ventas (incluye datos sucios a propósito) |
 | `src/analitica.js` | Funciones puras: indicadores con ciclos (instrumentados con contador), versiones con métodos, agrupaciones, ranking, ventasDelDia y clientesRecurrentes |
 | `src/explorar.js` | Exploración inicial de los datos |
@@ -17,7 +17,19 @@
 | `src/tiempo-100k.js` | **(v0.2)** Ejecuta `clientesRecurrentes` con 100.000 ventas |
 | `src/tiempo-1m.js` | **(v0.2)** Mide todas las funciones lineales con 1.000.000 de ventas |
 | `src/comparar-memoria.js` | **(v0.2)** Cadena vs. una pasada: mismo resultado, distinta memoria |
-| `RENDIMIENTO.md` | **(v0.2)** Informe técnico de rendimiento |
+| `src/recurrentes.js` | **(v1.0)** Clientes recurrentes en O(n) con Set y con Map |
+| `src/catalogo.js` | **(v1.0)** Catálogo de 8 productos con su precio |
+| `src/combos.js` | **(v1.0)** Combo de regalo: fuerza bruta y versión con Map (complemento) |
+| `src/frecuencias.js` | **(v1.0)** Producto estrella por ciudad y primer cliente único (conteo de frecuencias) |
+| `src/ventas-diarias.js` | **(v1.0)** Totales diarios de septiembre, en miles de pesos |
+| `src/ventanas.js` | **(v1.0)** Ventana deslizante (mejor semana), dos punteros (par más cercano) y totales diarios |
+| `src/verificar-recurrentes.js` | **(v1.0)** Compara original, Set y Map con los datos del Día 1 y con 5.000 ventas |
+| `src/tiempos-recurrentes.js` | **(v1.0)** Tabla de tiempos original vs. Set vs. Map |
+| `src/probar-combos.js` | **(v1.0)** Pruebas y traza de combos y frecuencias |
+| `src/probar-ventanas.js` | **(v1.0)** Pruebas, trazas y tiempos de ventana y dos punteros |
+| `src/reporte-v01.js` | **(v1.0)** Línea base: reporte v0.1 + clientes recurrentes cuadrático, solo para comparar |
+| `src/comparar-versiones.js` | **(v1.0)** Tiempo total del reporte v0.1 vs. v1.0 con 10.000 y 100.000 ventas |
+| `RENDIMIENTO.md` | **(v0.2, ampliado en v1.0)** Informe técnico de rendimiento |
 | `README.md` | Qué es, cómo ejecutarlo y qué preguntas responde |
 | `bitacora.md` | Este documento |
 
@@ -415,3 +427,268 @@ El informe está en [`RENDIMIENTO.md`](RENDIMIENTO.md) y cada afirmación apunta
 - **Aprendí** que mi proyección para 100.000 (≈ 31 s) se desvió ≈ 12 % de la medición real (35,1 s): sirve para decidir si conviene ejecutar o no, no para prometer el segundo exacto.
 - **Aprendí** que una cadena de métodos y un solo recorrido tienen el mismo O en tiempo, pero no el mismo costo en memoria ni en tiempo real.
 - **Aprendí** que `unidadesVendidasM` y `ventasPorCiudadM` también gastan memoria O(n) por los arreglos intermedios, aunque usen métodos "limpios".
+
+---
+
+# Sesión 6 · Estrategias de resolución (motor v1.0)
+
+> Los tiempos de esta parte se midieron con Node v22 en un servidor Linux (Intel Xeon, 1 núcleo). En otro computador serán distintos; las **proporciones** (× 10 si es lineal, × 100 si es cuadrática) deben coincidir.
+
+## 13. MiniReto 9 · Clientes recurrentes en tiempo lineal
+
+Método de resolución en seis fases (`src/recurrentes.js`).
+
+### 1. Entender
+- **Problema, con mis palabras:** dada la lista de ventas, devolver los códigos de los clientes que compraron más de una vez, sin repetir ninguno.
+- **Entrada:** arreglo de ventas (cada una con `cliente`). **Salida:** arreglo de códigos de cliente.
+- **Restricciones:** el marketplace exige menos de 1 segundo con 100.000 ventas; la versión actual tarda ≈ 34 s.
+- **Preguntas:** ¿qué tan grande es la entrada? Cientos de miles de ventas. ¿Están ordenadas? No. ¿Puede haber repetidos? Sí, de eso se trata. ¿Y vacío? Devuelve `[]`. ¿Qué devuelvo si no hay recurrentes? `[]`, no `null`. ¿Modifico la entrada? No.
+- **Decisión sobre las ventas con cantidad 0:** igual que la versión original, no se filtran, para que las tres versiones sean comparables. En los datos del Día 1 la única venta con cantidad 0 es de C06, que aparece una sola vez, así que no cambia el resultado.
+
+### 2. Ejemplos (a mano)
+| Entrada | Salida esperada |
+|---|---|
+| Ventas del Día 1 (clientes C01, C02, C03, C01, C04, C05, C02, C06, C03, C07, C01, C08) | C01, C02, C03 |
+| `[]` | `[]` |
+| una sola venta | `[]` |
+| tres ventas del mismo cliente C01 | `[C01]` (una sola vez, no tres) |
+
+### 3. Fuerza bruta
+`clientesRecurrentes` (original, en `analitica.js`): compara cada venta con todas las que le siguen. n(n − 1)/2 comparaciones → **O(n²)** en tiempo, O(r) en espacio. Medido: 335 ms con 10.000 ventas y 34,3 s con 100.000.
+
+### 4. Optimizar
+- **¿Qué información recalculo una y otra vez?** Para cada venta vuelvo a buscar a su cliente en todas las demás.
+- **¿Qué puedo guardar para no buscarlo otra vez?** Los clientes que ya vi. Preguntar "¿ya lo vi?" a un Set cuesta O(1) en promedio.
+- **Versión Set:** un Set `vistos` y un Set `recurrentes`. Si el cliente ya estaba en `vistos`, va a `recurrentes` (el Set evita repetirlo); si no, se anota en `vistos`.
+- **Versión Map:** un Map cliente → número de compras; los recurrentes son los que tienen más de 1. Este mismo Map (`comprasPorCliente`) se reutiliza en el MiniReto 10.
+
+### 5. Implementar (pseudocódigo)
+```
+clientesRecurrentesSet(ventas):
+    vistos ← Set vacío; recurrentes ← Set vacío
+    para cada venta en ventas:
+        si vistos contiene venta.cliente: agregar a recurrentes
+        si no: agregar a vistos
+    devolver recurrentes como arreglo
+
+comprasPorCliente(ventas):
+    compras ← Map vacío
+    para cada venta en ventas:
+        compras[cliente] ← (compras[cliente] o 0) + 1
+    devolver compras
+
+clientesRecurrentesMap(ventas):
+    devolver los clientes de comprasPorCliente(ventas) con compras > 1
+```
+
+### 6. Probar
+**Las tres versiones devuelven los mismos clientes** (`node src/verificar-recurrentes.js`, comparando los resultados **ordenados**):
+
+| Conjunto | Original | Set | Map | Original vs. Set / Map |
+|---|---|---|---|---|
+| Día 1 (12 ventas) | C01, C02, C03 | C01, C02, C03 | C01, C02, C03 | OK / OK |
+| 5.000 ventas generadas | 50 clientes | 50 clientes | 50 clientes | OK / OK |
+| un elemento | `[]` | `[]` | `[]` | OK / OK |
+| vacío | `[]` | `[]` | `[]` | OK / OK |
+
+**Por qué se comparan ordenados:** con 5.000 ventas el orden de los clientes no coincide. La original agrega al cliente cuando encuentra la primera pareja (al comparar la venta más antigua con una posterior); la versión Set lo agrega al ver la segunda compra. Los clientes son los mismos, solo cambia el orden.
+
+**Tiempos** (`node src/tiempos-recurrentes.js`; Set y Map: mediana de 7 ejecuciones):
+
+| n | Original (ms) | Set (ms) | Map (ms) | Set: factor vs. anterior |
+|---|---|---|---|---|
+| 1.000 | 6,07 | 0,09 | 0,11 | – |
+| 10.000 | 335,34 | 0,29 | 0,27 | 3,1 |
+| 100.000 | 34.344,52 | 2,95 | 2,52 | 10,3 |
+| 1.000.000 | no se ejecuta (≈ 1 hora) | 30,03 | 25,97 | 10,2 |
+
+Con 100.000 ventas Set y Map tardan ≈ 3 ms, muy por debajo del segundo que exige el marketplace. Al multiplicar n por 10: la original × 102 (cuadrática) y Set y Map × 10 (lineal).
+
+**Tiempo vs. memoria:** pasé de O(n²) a **O(n) en tiempo**, pero el Set (o el Map) guarda hasta un elemento por cliente distinto: **O(k) en espacio, con k ≤ n**. Pago memoria extra a cambio de tiempo. Con 100.000 ventas y 50 clientes es insignificante; en el peor caso (cada venta de un cliente nuevo) el Set tendría n elementos. Una versión por ciclos anidados no gasta memoria extra, pero tardaría casi una hora con un millón de ventas, y el marketplace tiene memoria limitada pero exige tiempo.
+
+## 14. MiniReto 10 · Combos de regalo y frecuencias
+
+### 14.1 `comboRegalo` (complemento con Map)
+1. **Entender:** dado el catálogo (nombre y precio) y un valor, devolver dos productos **distintos** cuyos precios sumen exactamente ese valor, o `null` si no existe. Catálogo pequeño (8 productos), pero el patrón es el mismo que con millones de datos.
+2. **Ejemplos:** 87.000 → Huila 500 g (42.000) + Sierra 500 g (45.000); 61.000 → Nariño 250 g (26.000) + Taza (35.000); 84.000 → `null` (42.000 + 42.000 sería el mismo producto dos veces); catálogo vacío o de un producto → `null`.
+3. **Fuerza bruta** (`comboRegaloBruta`): probar todos los pares (i < j). O(m²) en tiempo, O(1) en espacio.
+4. **Optimizar:** para cada producto el compañero que necesito es `valor − precio`. En lugar de buscarlo hacia atrás, guardo los precios ya vistos en un Map y pregunto en O(1).
+5. **Implementar:** un solo recorrido. **Primero pregunto y después guardo.**
+6. **Probar:**
+
+| Valor | Fuerza bruta | Map | ¿Igual? |
+|---|---|---|---|
+| 87.000 | Huila 500 g + Sierra 500 g | Huila 500 g + Sierra 500 g | OK |
+| 61.000 | Nariño 250 g + Taza de cerámica | Nariño 250 g + Taza de cerámica | OK |
+| 84.000 | `null` | `null` | OK |
+| 1.000 | `null` | `null` | OK |
+
+**Por qué primero preguntar y después guardar:** si guardara antes de preguntar, el producto se encontraría a sí mismo. Con 84.000, el Huila de 42.000 tiene como complemento 42.000, que ya estaría en el Map porque lo acabo de guardar, y devolvería el mismo producto dos veces. Preguntando primero, 84.000 devuelve `null`, porque no existen dos productos distintos que sumen ese valor.
+
+**Traza de la versión optimizada para 87.000** (`node src/probar-combos.js`):
+
+| Producto | Precio | Complemento (87.000 − precio) | ¿Ya visto? | Precios en el Map antes de guardar |
+|---|---|---|---|---|
+| Origen Nariño 250 g | 26.000 | 61.000 | No | (vacío) |
+| Origen Huila 500 g | 42.000 | 45.000 | No | 26.000 |
+| Origen Sierra 500 g | 45.000 | 42.000 | **Sí (Huila 500 g)** | 26.000, 42.000 |
+
+Resultado: Huila 500 g + Sierra 500 g, y el recorrido se detiene en el tercer producto.
+
+### 14.2 `productoEstrellaPorCiudad` (conteo de frecuencias)
+- **Idea:** un Map por ciudad (ciudad → Map producto → veces). Recorro las ventas una vez y cuento; luego, por cada ciudad, me quedo con el producto de mayor conteo.
+- **Decisiones y casos borde:**
+  - La ciudad se normaliza con `trim()` y `toLowerCase()`, igual que `totalPorCiudad`, para que "medellín " y "Medellín" sean la misma.
+  - Las ventas con `cantidad = 0` no cuentan (no son compras válidas).
+  - **Regla de desempate: gana el producto que apareció primero.** El Map conserva el orden de inserción y solo reemplazo al mejor cuando otro lo supera **estrictamente** (`n > veces`).
+  - Arreglo vacío → `{}`.
+- **Resultado con los datos del Día 1:** Medellín → Origen Huila 500 g (2 apariciones); Bogotá → Origen Nariño 250 g (3); Pereira → Origen Huila 500 g (1); **Cali → Prensa francesa**: allí hay empate (Prensa francesa y Sierra 500 g con una aparición cada uno; el Huila de la venta 8 no cuenta por tener cantidad 0) y gana la Prensa francesa por haber aparecido primero.
+
+### 14.3 `primerClienteUnico` (dos recorridos)
+- **Idea:** primer recorrido: contar las compras de cada cliente en un Map. Segundo recorrido, en el orden de las ventas: devolver el primero cuyo conteo sea 1.
+- **Decisión:** una venta con `cantidad = 0` no es una compra, así que no se cuenta. (La versión de clientes recurrentes del MiniReto 9 no filtra, para ser comparable con la original; en los datos del Día 1 no cambia ningún resultado.)
+- **Casos borde:** arreglo vacío → `null`; si todos los clientes repiten → `null`.
+- **Resultado con los datos del Día 1: C04** (C01, C02 y C03 compran varias veces; C04, en la venta 5, es el primero en el orden de las ventas que aparece una sola vez).
+
+### 14.4 Complejidad
+| Función | Tiempo | Espacio | Justificación |
+|---|---|---|---|
+| `comboRegaloBruta` | O(m²) | O(1) | dos ciclos anidados sobre el catálogo (m = 8) |
+| `comboRegalo` | **O(m)** | O(m) | un solo recorrido; `has`, `get` y `set` son O(1) promedio; el Map guarda un precio por producto |
+| `productoEstrellaPorCiudad` | **O(n)** | O(c·p) | un recorrido de las ventas; después se recorren los contadores (c·p, que no crece con las ventas) |
+| `primerClienteUnico` | **O(n)** | O(k) | dos recorridos: O(2n) se simplifica a O(n); el Map guarda un contador por cliente |
+
+Las tres funciones nuevas son lineales (O(n), con n el tamaño de lo que recorren).
+
+## 15. MiniReto 11 · La mejor racha y el presupuesto
+
+### 15.1 `mejorSemana` (ventana deslizante de tamaño fijo)
+- **Entender:** dados los totales diarios de septiembre (en miles de pesos) y k = 7, encontrar los 7 días seguidos con mayor total y el día en que empieza esa semana. Si k es 0, negativo o mayor que la cantidad de días → `null`.
+- **Fuerza bruta** (`mejorSemanaBruta`): sumar cada bloque de k días desde cero. O(n·k).
+- **Optimizar:** dos ventanas vecinas comparten k − 1 días. En lugar de volver a sumarlos, calculo la primera ventana y luego **sumo el día que entra y resto el que sale**. O(n).
+- **Las tres primeras posiciones de la ventana:**
+
+```
+día:      1   2   3   4   5   6   7   8   9  ...
+valor:  320 410 280 390 510 620 700 300 290  ...
+
+Ventana 1 [320 410 280 390 510 620 700]            = 3.230
+Ventana 2     [410 280 390 510 620 700 300]         = 3.230 − 320 + 300 = 3.210
+Ventana 3         [280 390 510 620 700 300 290]     = 3.210 − 410 + 290 = 3.090
+```
+
+- **Resultado:** la mejor semana de septiembre va **del día 24 al día 30, con 3.670 (miles), es decir, $ 3.670.000**. Las dos versiones coinciden. En el empate gana la primera ventana encontrada (comparación estricta `>`).
+- **Comprobación con 100.000 días generados al azar** (`node src/probar-ventanas.js`):
+
+| k | Fuerza bruta (ms) | Ventana deslizante (ms) | ¿Mismo resultado? |
+|---|---|---|---|
+| 7 | 5,74 | 1,90 | OK |
+| 1.000 | 87,10 | 1,62 | OK |
+
+Con k = 7 la diferencia es pequeña porque k es pequeño; con k = 1.000 la fuerza bruta (O(n·k)) tarda 54 veces más, mientras que la ventana casi no cambia (O(n) no depende de k).
+
+### 15.2 `parMasCercano` (dos punteros)
+- **Entender:** dados los productos y un presupuesto, devolver los dos productos cuya suma sea la mayor posible **sin superar** el presupuesto; `null` si ningún par cabe.
+- **Idea:** ordeno los precios de menor a mayor (sobre una copia, para no tocar el catálogo) y pongo un puntero en cada extremo. Si la suma **se pasa**, el producto más caro no sirve con ninguno de los que quedan a la derecha del izquierdo → bajo el derecho. Si **cabe**, la guardo si es la mejor y subo el izquierdo para probar sumar más.
+- **Pruebas:**
+
+| Presupuesto | Resultado | Suma |
+|---|---|---|
+| 100.000 | Filtros de papel x100 + Origen Huila 1 kg | 97.000 |
+| 140.000 | Origen Sierra 500 g + Prensa francesa | 140.000 (exacto) |
+| 40.000 | `null` (el par más barato, 18.000 + 26.000, ya suma 44.000) | – |
+
+- **Traza de los punteros para 100.000** (precios ordenados, en miles: 18, 26, 35, 42, 45, 79, 95, 120 en las posiciones 0 a 7):
+
+| Paso | izq | der | Suma | Acción y motivo |
+|---|---|---|---|---|
+| 1 | 0 (18) | 7 (120) | 138.000 | Se pasa → el 120 no sirve con nadie → der-- |
+| 2 | 0 (18) | 6 (95) | 113.000 | Se pasa → der-- |
+| 3 | 0 (18) | 5 (79) | 97.000 | Cabe y mejora (mejor = 97.000) → izq++ |
+| 4 | 1 (26) | 5 (79) | 105.000 | Se pasa → der-- |
+| 5 | 1 (26) | 4 (45) | 71.000 | Cabe, pero no mejora 97.000 → izq++ |
+| 6 | 2 (35) | 4 (45) | 80.000 | Cabe, no mejora → izq++ |
+| 7 | 3 (42) | 4 (45) | 87.000 | Cabe, no mejora → izq++ y los punteros se cruzan |
+
+Resultado final: 97.000 (Filtros + Huila 1 kg). `parMasCercano` nunca supera el presupuesto: solo guarda sumas ≤ presupuesto.
+
+### 15.3 Complejidad
+| Función | Tiempo | Espacio | Justificación |
+|---|---|---|---|
+| `mejorSemanaBruta` | O(n·k) | O(1) | para cada inicio suma k elementos |
+| `mejorSemana` | **O(n)** | O(1) | primera ventana O(k) + n − k pasos O(1) = O(n); no depende de k |
+| `parMasCercano` | **O(m log m)** | O(m) | ordenar cuesta O(m log m); los punteros recorren a lo más m posiciones, O(m). El ordenamiento domina. Con los precios ya ordenados bastaría O(m) |
+
+## 16. MiniReto 12 · Analítica v1.0 (integración y cierre)
+
+### Qué se hizo
+- **`src/reporte.js` v1.0:** usa `clientesRecurrentesSet` (en lugar de la versión cuadrática) y agrega las secciones 5 a 9: clientes recurrentes, producto estrella por ciudad, combo de regalo (tarjeta de $ 87.000), cliente para el cupón y mejor semana. Se conservaron intactas las secciones 1 a 4 y el resumen por día de la v0.1.
+- **`process.argv`:** `node src/reporte.js` usa los datos reales del Día 1; `node src/reporte.js 100000` genera 100.000 ventas. Un argumento inválido muestra cómo se usa y termina con error.
+- **Casos borde del reporte:** con los 6 días del Día 1 la mejor semana dice "Datos insuficientes: se necesitan al menos 7 días y hay 6"; con 100.000 ventas generadas nadie compra una sola vez y el cupón dice "Ningún cliente compró una sola vez". `totalesDiarios` rellena los días sin ventas con 0 para que la ventana sea de días **consecutivos**.
+- **Medición** (`node src/comparar-versiones.js`, detalle en `RENDIMIENTO.md` §6):
+
+| Ventas | Reporte v0.1 | Reporte v1.0 | Mejora |
+|---|---|---|---|
+| 10.000 | 393 ms | 65 ms | 6 veces |
+| 100.000 | 32.380 ms | 183 ms | 177 veces |
+
+El reporte completo con 100.000 ventas tarda ≈ 0,2 s (el criterio era menos de 5 s), y con 1.000.000 ≈ 0,9 s.
+- **Ninguna función del reporte final es O(n²):** se comprobó duplicando n (factores entre 1,8 y 2,2; `RENDIMIENTO.md` §6).
+- **Documentación:** `README.md` convertido en documentación del producto; `RENDIMIENTO.md` con la tabla de complejidades ampliada, la comparación v0.1 vs. v1.0 y los riesgos de la v1.0.
+
+### Verificación desde cero
+Para comprobar que otra persona puede ejecutarlo sin ayuda, se hizo una copia limpia del proyecto (solo los archivos del repositorio, sin nada local) y se ejecutaron los comandos del README: `node src/reporte.js`, `node src/reporte.js 100000`, `node src/verificar.js`, `node src/verificar-recurrentes.js`, `node src/probar-combos.js`, `node src/probar-ventanas.js`, `node src/medir.js`. Todos terminan sin errores, sin `NaN` ni `undefined`. Tras el push se repite con `git clone` del repositorio (pasos en el README).
+
+### Resumen de los 12 MiniRetos de la semana
+| MiniReto | Qué construí | Parte del producto | Estrategia o método aplicado |
+|---|---|---|---|
+| 1 · Primer tueste | `datos.js`, `explorar.js`, diccionario de datos y casos borde | Base de datos del motor | Entender los datos antes de calcular |
+| 2 · Los números del día | Indicadores con ciclos y manejo de vacíos | Indicadores básicos | Patrones contador, acumulador y máximo; trazas a mano |
+| 3 · Del ciclo al método | Versiones con `map`, `filter`, `reduce`; agrupaciones y ranking; `verificar.js` | Reportes por ciudad y producto | Cinco preguntas sobre colecciones |
+| 4 · Analítica v0.1 | `reporte.js`, README y registro de depuración | Primera versión entregable | Depuración sistemática (síntoma, hipótesis, prueba, causa, corrección) |
+| 5 · ¿Cuánto cuesta cada reporte? | `generador.js` | Herramienta de medición | Datos aleatorios de cualquier tamaño |
+| 6 · El reporte que se volvió lento | Contador de operaciones y `medir.js`; análisis de `clientesRecurrentes` | Identificación del cuello de botella | Contar operaciones, no segundos; predecir antes de medir |
+| 7 · Tiempo, memoria y cadenas | Tiempos de `clientesRecurrentes`, proyección, cadena vs. una pasada | Decisión de diseño de `totalPorCiudad` | Huella cuadrática (× 4 al duplicar) y análisis de memoria |
+| 8 · Analítica v0.2 | `RENDIMIENTO.md` | Informe técnico y plan | Decidir con evidencia |
+| 9 · Clientes recurrentes en tiempo lineal | `recurrentes.js` | Reporte de recurrentes optimizado | Set y Map: cambiar memoria por tiempo |
+| 10 · Combos de regalo y frecuencias | `catalogo.js`, `combos.js`, `frecuencias.js` | Análisis comerciales | Complemento con Map y conteo de frecuencias |
+| 11 · La mejor racha y el presupuesto | `ventanas.js` | Análisis temporal y de presupuesto | Ventana deslizante y dos punteros |
+| 12 · Analítica v1.0 | `reporte.js` v1.0, comparación, README de producto | Producto final | Integración con evidencia (v0.1 vs. v1.0) |
+
+### Mapa de construcción del producto final
+
+Así se integran los 12 MiniRetos de la semana en el motor de analítica Café Origen v1.0:
+
+| MiniReto | Qué aporta | Parte del producto que construye | Cómo se conecta con los siguientes |
+|---|---|---|---|
+| 1. Primer tueste: el repositorio y los datos | Modelo de datos y casos borde detectados | Base de datos del motor (`datos.js`) | Todas las funciones trabajan sobre este arreglo |
+| 2. Los números del día | Indicadores con ciclos y manejo de vacíos | Indicadores básicos | Se reescriben con métodos en el reto 3 |
+| 3. Del ciclo al método | Agrupaciones, rankings y verificación | Reportes por ciudad y producto | Se integran en el reporte del reto 4 |
+| 4. Analítica v0.1 | Reporte por consola y depuración | Primera versión entregable | Es la línea base que se mide en el Día 2 |
+| 5. ¿Cuánto cuesta cada reporte? | Generador de datos y conteo de operaciones | Herramientas de medición | Se usan en todas las mediciones siguientes |
+| 6. El reporte que se volvió lento | Diagnóstico O(n²) con tiempos reales | Identificación del cuello de botella | Se optimiza en el reto 9 |
+| 7. Tiempo, memoria y cadenas | Análisis espacial y decisión de diseño | Versión final de `totalPorCiudad` | Alimenta el informe del reto 8 |
+| 8. Analítica v0.2 | Informe de rendimiento y plan | `RENDIMIENTO.md` | Guía las optimizaciones del Día 3 |
+| 9. Clientes recurrentes en tiempo lineal | Set y Map en lugar de ciclos anidados | Reporte de recurrentes optimizado | Se integra en el reporte final |
+| 10. Combos de regalo y frecuencias | Complementos y conteo de frecuencias | Análisis comerciales nuevos | Se integran en el reporte final |
+| 11. La mejor racha y el presupuesto | Ventana deslizante y dos punteros | Análisis temporal y de presupuesto | Se integran en el reporte final |
+| 12. Analítica v1.0 | Integración, comparación y documentación | Producto final | Cierra la semana y prepara la entrega |
+
+**Cómo se integran los 12 MiniRetos en una sola solución.** Los retos 1 a 4 construyen la base funcional del motor: datos, indicadores, agrupaciones y el primer reporte. Los retos 5 a 8 no agregan funcionalidades, sino evidencia: miden el motor, encuentran su punto débil y lo documentan. Los retos 9 a 11 usan esa evidencia para aplicar la estrategia adecuada a cada problema, y el reto 12 lo integra todo en un producto que se puede demostrar con datos reales y con números que prueban la mejora (`node src/reporte.js` y `node src/reporte.js 100000`).
+
+### Estrategia de resolución aplicada en cada optimización
+Siempre el mismo método: entender, ejemplos, fuerza bruta, optimizar, implementar y probar.
+
+| Problema | Fuerza bruta | ¿Qué trabajo se repetía? | Estrategia | Resultado |
+|---|---|---|---|---|
+| Clientes recurrentes | Comparar cada venta con todas las siguientes: O(n²) | Volver a buscar el cliente en todas las ventas | Set o Map de lo ya visto | O(n) en tiempo, O(k) en memoria. 34,3 s → 2,95 ms con 100.000 ventas |
+| Combo de regalo | Probar todos los pares: O(m²) | Buscar el compañero de cada producto en todo el catálogo | Complemento (`valor − precio`) con Map; primero preguntar y después guardar | O(m) |
+| Producto estrella por ciudad y cliente único | Para cada ciudad o cliente, recorrer todas las ventas: O(n·c) y O(n²) | Volver a contar las apariciones en cada pregunta | Conteo de frecuencias con Map | O(n) |
+| Mejor semana | Sumar cada bloque de 7 días desde cero: O(n·k) | Los k − 1 días que dos ventanas vecinas comparten | Ventana deslizante: suma el que entra y resta el que sale | O(n) |
+| Par más cercano al presupuesto | Probar todos los pares: O(m²) | Descartar sumas que ya se sabe que no sirven | Ordenar y dos punteros desde los extremos | O(m log m), dominado por el ordenamiento |
+
+### Cierre
+- **Lo que aprendí:** que Map y Set convierten "¿ya lo vi?" en una pregunta de tiempo constante a cambio de memoria; que dos punteros y la ventana deslizante evitan recalcular lo que ya se sabe; y que cada optimización se comprueba con evidencia (mismos resultados y mediciones), no con intuición.
+- **Errores que casi cometo:** guardar antes de preguntar en el combo de regalo (un producto se encuentra a sí mismo) y olvidar restar el día que sale de la ventana (la ventana crece hasta ser todo el mes).
+- **No hay una solución mejor en abstracto:** `parMasCercano` ordena (O(m log m)) porque con un catálogo de 8 productos es irrelevante; con datos ya ordenados bastaría O(m). El Set gasta memoria que el ciclo anidado no gasta, pero sin él el reporte no cumple el tiempo del marketplace.
+- **Siguiente semana:** listas enlazadas, pilas, colas y recursión para la clínica veterinaria Patitas.
